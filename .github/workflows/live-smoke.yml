@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       max_tokens:
-        description: "Completion cap per request. 256 is the tested floor; lower values truncate replies into InvalidOutput."
+        description: "Completion cap per request. 256 is the tested floor; lower values truncate replies into InvalidOutput. Capped at 4096 by this workflow."
         required: false
         default: "256"
       budget_usd:
@@ -47,6 +47,30 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
+
+      - name: Validate the dispatch inputs
+        # These are free-text fields, and max_tokens multiplies the worst-case pre-check
+        # linearly: a typo there turns into models being refused for budget reasons, which
+        # reads like a provider fault. Reject it here, in the right language.
+        env:
+          IN_MAX_TOKENS: ${{ inputs.max_tokens }}
+          IN_BUDGET_USD: ${{ inputs.budget_usd }}
+          MAX_TOKENS_CAP: "4096"
+        run: |
+          set -euo pipefail
+          if ! [[ "${IN_MAX_TOKENS}" =~ ^[0-9]+$ ]] || [ "${IN_MAX_TOKENS}" -lt 1 ]; then
+            echo "::error title=Invalid max_tokens::'${IN_MAX_TOKENS}' is not a positive integer."
+            exit 1
+          fi
+          if [ "${IN_MAX_TOKENS}" -gt "${MAX_TOKENS_CAP}" ]; then
+            echo "::error title=max_tokens above the ${MAX_TOKENS_CAP} cap::${IN_MAX_TOKENS} is over the cap. Every request is pre-checked at its worst case - max_tokens at the roster's ceiling price - so the guard scales linearly: 4096 across all five models is ~\$0.105, 8192 is ~\$0.211, and 16384 puts claude alone at ~\$0.31, past the default \$0.25 budget, where the run fails with BudgetExceeded rows that read like a provider fault. One proposal per model needs under 200 tokens. Raise MAX_TOKENS_CAP here deliberately if you really need more."
+            exit 1
+          fi
+          if ! [[ "${IN_BUDGET_USD}" =~ ^[0-9]+([.][0-9]+)?$ ]] || ! awk -v b="${IN_BUDGET_USD}" 'BEGIN{ exit !(b > 0) }'; then
+            echo "::error title=Invalid budget_usd::'${IN_BUDGET_USD}' is not a number above zero."
+            exit 1
+          fi
+          echo "inputs ok: max_tokens=${IN_MAX_TOKENS} (cap ${MAX_TOKENS_CAP}), budget_usd=${IN_BUDGET_USD}"
 
       - name: Require the provider key
         run: |
