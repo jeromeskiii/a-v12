@@ -33,18 +33,19 @@ ACTION_TEXT = '{"action": "read", "path": "a.txt"}'
 
 
 @contextlib.contextmanager
-def fixture(respond):
-    """A loopback HTTP server. ``respond(body)`` returns (status, payload, headers, delay)."""
+def fixture(respond, respond_get=None):
+    """A loopback HTTP server.
+
+    ``respond(body)`` answers POST with (status, payload, headers, delay). ``respond_get(path)``
+    answers GET when supplied, so the price check can be driven against the same board shape the
+    provider serves at ``/v1/models``.
+    """
     seen: list[dict[str, Any]] = []
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
-        def do_POST(self) -> None:  # noqa: N802 - http.server names it this way
-            length = int(self.headers.get("content-length") or 0)
-            body = json.loads(self.rfile.read(length) or b"{}")
-            seen.append({"path": self.path, "body": body, "auth": self.headers.get("authorization")})
-            status, payload, extra, delay = respond(body)
+        def _write(self, status, payload, extra, delay):
             if delay:
                 time.sleep(delay)
             data = json.dumps(payload).encode("utf-8")
@@ -59,6 +60,19 @@ def fixture(respond):
                 self.wfile.flush()
             except OSError:
                 return  # the client gave up first; that is the test
+
+        def do_POST(self) -> None:  # noqa: N802 - http.server names it this way
+            length = int(self.headers.get("content-length") or 0)
+            body = json.loads(self.rfile.read(length) or b"{}")
+            seen.append({"path": self.path, "body": body, "auth": self.headers.get("authorization")})
+            self._write(*respond(body))
+
+        def do_GET(self) -> None:  # noqa: N802 - http.server names it this way
+            seen.append({"path": self.path, "method": "GET", "auth": self.headers.get("authorization")})
+            if respond_get is None:
+                self._write(404, {"error": "no board here"}, {}, 0)
+                return
+            self._write(*respond_get(self.path))
 
         def log_message(self, *args: object) -> None:
             return
@@ -304,3 +318,47 @@ def test_budget_is_a_run_bound_not_a_per_model_allowance(monkeypatch, tmp_path) 
     assert first["status"] == "ok" and first["cost_usd"] == "0.02"
     assert second["status"] == "BudgetExceeded" and second["cost_usd"] == "0"
     assert record["total_cost_usd"] == "0.02"
+
+
+PRICE_ROSTER: dict[str, dict[str, Any]] = {
+    "test/tiny": {"family": "test", "context_length": 8000, "max_price": {"prompt": 1.0, "completion": 2.0}}
+}
+
+
+def board(*entries: dict[str, Any]):
+    """A ``/v1/models`` payload, shaped the way check_prices reads it."""
+    return 200, {"data": list(entries)}, {}, 0
+
+
+def board_entry(model: str, input_usd: float, output_usd: float) -> dict[str, Any]:
+    return {"id": model, "pricing": {"input_usd": input_usd, "output_usd": output_usd}}
+
+
+def test_check_prices_passes_a_healthy_board() -> None:
+    """Every ceiling above the quoted price is the only happy path."""
+    live = board(board_entry("test/tiny", 0.5, 1.0))
+    with fixture(lambda _b: reply(), respond_get=lambda _p: live) as (url, seen):
+        code = _load_smoke().check_prices(url, "test-key", PRICE_ROSTER)
+
+    assert code == 0
+    assert seen[0]["path"] == "/models"
+    assert seen[0]["method"] == "GET"
+    assert seen[0]["auth"] == "Bearer test-key"
+
+
+def test_check_prices_flags_a_ceiling_below_the_live_price() -> None:
+    """The case that let deepseek through: it must never read as healthy.
+
+    This is the check's whole job, and it does not catch the failure that actually bit - a
+    best offer draining between the check and the request - so at least its one real verdict
+    must be right.
+    """
+    live = board(board_entry("test/tiny", 5.0, 9.0))
+    with fixture(lambda _b: reply(), respond_get=lambda _p: live) as (url, _):
+        assert _load_smoke().check_prices(url, "test-key", PRICE_ROSTER) == 1
+
+
+def test_check_prices_flags_a_model_missing_from_the_board() -> None:
+    live = board(board_entry("someone/else", 0.5, 1.0))
+    with fixture(lambda _b: reply(), respond_get=lambda _p: live) as (url, _):
+        assert _load_smoke().check_prices(url, "test-key", PRICE_ROSTER) == 1
