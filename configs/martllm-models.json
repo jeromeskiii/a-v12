@@ -1,0 +1,37 @@
+{
+  "schema": "architect.v12.martllm_roster/v1",
+  "note": "Host-selected models. max_price is a hard cap on what MartLLM may pay any single offer for the model, in USD per 1M tokens; a request no offer satisfies answers 400 max_price_exceeded and nothing is charged. Ceilings carry ~4x headroom over the price /v1/models quoted on 2026-12-05, because the quoted price is the best live offer, not the worst: a cap set just above it fails as soon as the cheap offer drains. This is a runaway guard, not a price lock - the adapter's own worst-case budget check is the real bound.",
+  "checked_at": "2026-12-05",
+  "models": {
+    "anthropic/claude-haiku-4.5": {
+      "family": "anthropic",
+      "context_length": 200000,
+      "supports_tools": true,
+      "max_price": {"prompt": 1.5, "completion": 7.5}
+    },
+    "openai/gpt-4.1-mini": {
+      "family": "openai",
+      "context_length": 1047576,
+      "supports_tools": true,
+      "max_price": {"prompt": 1.5, "completion": 6.0}
+    },
+    "google/gemini-3.1-flash-lite": {
+      "family": "google",
+      "context_length": 1048576,
+      "supports_tools": true,
+      "max_price": {"prompt": 0.02, "completion": 0.12}
+    },
+    "deepseek/deepseek-v4.1-flash": {
+      "family": "deepseek",
+      "context_length": 1048576,
+      "supports_tools": true,
+      "max_price": {"prompt": 0.02, "completion": 0.08}
+    },
+    "qwen/qwen3.7-flash": {
+      "family": "qwen",
+      "context_length": 1000000,
+      "supports_tools": true,
+      "max_price": {"prompt": 0.03, "completion": 0.15}
+    }
+  }
+}
