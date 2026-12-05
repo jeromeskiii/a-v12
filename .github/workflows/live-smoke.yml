@@ -1,0 +1,109 @@
+name: live-smoke
+
+# Manual only, by design. This workflow spends real money at the provider, so it has
+# no push or pull_request trigger at all: a dispatch is the only way in. The offline
+# suite in tests.yml stays free and runs on every commit.
+#
+# Requires the repository secret MARTLLM_API_KEY. Without it the job fails loudly
+# rather than skipping green: a manual gate that silently does nothing is worse than
+# one that refuses. `gh secret set MARTLLM_API_KEY < ~/.uberllm/key` sets it.
+#
+# Evidence is uploaded as an artifact, not committed: this workflow has read-only
+# permissions and no business pushing back to the branch it is verifying.
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_tokens:
+        description: "Completion cap per request. 256 is the tested floor; lower values truncate replies into InvalidOutput."
+        required: false
+        default: "256"
+      budget_usd:
+        description: "Hard worst-case ceiling for the whole run, checked before every request."
+        required: false
+        default: "0.25"
+      models:
+        description: "Space-separated model ids to test. Empty means the whole roster."
+        required: false
+        default: ""
+
+concurrency:
+  group: live-smoke
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # secrets.* is not permitted in an `if:` expression, so the key is surfaced as
+      # an env var and its presence is checked in a step instead.
+      MARTLLM_API_KEY: ${{ secrets.MARTLLM_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Require the provider key
+        run: |
+          if [ -z "${MARTLLM_API_KEY}" ]; then
+            echo "::error title=Missing secret::MARTLLM_API_KEY is not set for this repository. Add it with: gh secret set MARTLLM_API_KEY < ~/.uberllm/key"
+            exit 1
+          fi
+          echo "key present (${#MARTLLM_API_KEY} chars), value never echoed"
+
+      - name: Install the only test dependency
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Offline suite first
+        run: python -m pytest tests -q
+
+      - name: One live proposal per model
+        env:
+          # Inputs are passed through env, never interpolated into the script text.
+          IN_MAX_TOKENS: ${{ inputs.max_tokens }}
+          IN_BUDGET_USD: ${{ inputs.budget_usd }}
+          IN_MODELS: ${{ inputs.models }}
+        run: |
+          set -euo pipefail
+          OUT="smoke-evidence/martllm-live-smoke-$(date -u +%Y%m%dT%H%M%SZ).json"
+          ARGS=(--max-tokens "${IN_MAX_TOKENS}" --budget-usd "${IN_BUDGET_USD}" --out "${OUT}")
+          if [ -n "${IN_MODELS}" ]; then
+            read -r -a SELECTED <<< "${IN_MODELS}"
+            ARGS+=(--models "${SELECTED[@]}")
+          fi
+          python scripts/martllm_smoke.py "${ARGS[@]}"
+          echo "wrote ${OUT}"
+
+      - name: Put the result on the run page
+        if: always()
+        run: |
+          [ -d smoke-evidence ] || exit 0
+          python - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import glob, json
+          files = sorted(glob.glob("smoke-evidence/*.json"))
+          if not files:
+              raise SystemExit(0)
+          record = json.load(open(files[-1], encoding="utf-8"))
+          print(f"### Live smoke {record['ran_at_utc']}\n")
+          print(f"- spent **${record['total_cost_usd']}** of ${record['budget_usd']} budget")
+          print(f"- python {record['python']}, max_tokens {record['max_tokens']}\n")
+          print("| model | status | cost usd | prompt/completion tokens |")
+          print("|---|---|---|---|")
+          for entry in record["models"]:
+              tokens = f"{entry.get('prompt_tokens', '-')}/{entry.get('completion_tokens', '-')}"
+              print(f"| {entry['model']} | {entry['status']} | {entry.get('cost_usd', '-')} | {tokens} |")
+          PY
+
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-smoke-evidence
+          path: smoke-evidence/
+          retention-days: 30
+          if-no-files-found: warn
