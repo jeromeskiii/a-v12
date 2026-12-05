@@ -12,6 +12,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Daily, off the hour. Catches a broken dependency, a moved runner image or an
+    # abandoned Python version without waiting for a push. Offline suite only: the
+    # live gate (live-smoke.yml) spends money and stays workflow_dispatch-only.
+    - cron: "17 6 * * *"
 
 permissions:
   contents: read
