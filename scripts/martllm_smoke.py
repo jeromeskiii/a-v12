@@ -97,6 +97,11 @@ def main(argv: list[str] | None = None) -> int:
     for model in models:
         instance = None
         try:
+            # The remainder, not the whole budget: each model gets its own provider, so
+            # passing `budget` here let every model pre-check against the full amount and
+            # made the real bound n_models x budget, with the run-level check firing only
+            # after the money was gone. Pass what is left, and BudgetExceeded refuses a
+            # request before it is sent instead of reporting the overshoot afterwards.
             instance = mm.MartLLMProvider(
                 model=model,
                 api_key=key,
@@ -104,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
                 roster=roster,
                 max_tokens=args.max_tokens,
                 timeout_s=args.timeout_s,
-                budget_usd=budget,
+                budget_usd=budget - total,
             )
             proposal = instance.invoke(MESSAGES, actions_schema=SCHEMA)
             total += proposal.cost_usd

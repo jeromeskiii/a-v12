@@ -266,3 +266,41 @@ def test_smoke_records_spend_that_the_schema_rejected(monkeypatch, tmp_path) -> 
     assert entry["uncertain"] is True
     assert entry["cost_usd"] == "0.0005"
     assert record["total_cost_usd"] == "0.0005"
+
+
+def test_budget_is_a_run_bound_not_a_per_model_allowance(monkeypatch, tmp_path) -> None:
+    """The second model must be refused before dispatch once the first has spent.
+
+    Every model gets its own provider, so a budget handed over wholesale lets each one
+    pre-check against the full amount and the run can spend n x budget before anyone
+    notices. Here the first reply costs $0.02 of a $0.03 run budget, leaving $0.01 against
+    a second model whose worst case is $0.027 - under the full budget, over the remainder.
+    Exactly one request may reach the fixture.
+    """
+    monkeypatch.setenv(mm.KEY_ENV, "test-key")
+    out = tmp_path / "record.json"
+    expensive = reply(cost=0.02)
+    with fixture(lambda _b: expensive) as (url, seen):
+        code = _load_smoke().main(
+            [
+                "--base-url",
+                url,
+                "--models",
+                "deepseek/deepseek-v4.1-flash",
+                "qwen/qwen3.7-flash",
+                "--max-tokens",
+                "100000",
+                "--budget-usd",
+                "0.03",
+                "--out",
+                str(out),
+            ]
+        )
+
+    assert len(seen) == 1, "the second model must not reach the network"
+    assert code == 1
+    record = json.loads(out.read_text(encoding="utf-8"))
+    first, second = record["models"]
+    assert first["status"] == "ok" and first["cost_usd"] == "0.02"
+    assert second["status"] == "BudgetExceeded" and second["cost_usd"] == "0"
+    assert record["total_cost_usd"] == "0.02"
