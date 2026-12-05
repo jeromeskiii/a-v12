@@ -25,7 +25,7 @@
       "family": "deepseek",
       "context_length": 1048576,
       "supports_tools": true,
-      "max_price": {"prompt": 0.02, "completion": 0.08}
+      "max_price": {"prompt": 0.04, "completion": 0.15}
     },
     "qwen/qwen3.7-flash": {
       "family": "qwen",
