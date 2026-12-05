@@ -1,13 +1,13 @@
 {
   "schema": "architect.v12.martllm_roster/v1",
-  "note": "Host-selected models. max_price is a hard cap on what MartLLM may pay any single offer for the model, in USD per 1M tokens; a request no offer satisfies answers 400 max_price_exceeded and nothing is charged. Ceilings carry ~4x headroom over the price /v1/models quoted on 2026-12-05, because the quoted price is the best live offer, not the worst: a cap set just above it fails as soon as the cheap offer drains. This is a runaway guard, not a price lock - the adapter's own worst-case budget check is the real bound.",
+  "note": "Host-selected models. max_price is a hard cap on what MartLLM may pay any single offer for the model, in USD per 1M tokens; a request no offer satisfies answers 400 max_price_exceeded and nothing is charged. Ceilings carry ~4x headroom over the highest price /v1/models quoted for that model on 2026-12-05, because the quoted price is the best live offer, not the worst: a cap set just above it fails as soon as the cheap offer drains. Size a ceiling to one reading and it fails when that reading moves - gemini-3.1-flash-lite quoted $0.0075 later the same day, half its earlier $0.014925, and deepseek-v4.1-flash was refused at a 2.05x ceiling. This is a runaway guard, not a price lock - the adapter's own worst-case budget check is the real bound.",
   "checked_at": "2026-12-05",
   "models": {
     "anthropic/claude-haiku-4.5": {
       "family": "anthropic",
       "context_length": 200000,
       "supports_tools": true,
-      "max_price": {"prompt": 1.5, "completion": 7.5}
+      "max_price": {"prompt": 3.8, "completion": 18.9}
     },
     "openai/gpt-4.1-mini": {
       "family": "openai",
@@ -19,7 +19,7 @@
       "family": "google",
       "context_length": 1048576,
       "supports_tools": true,
-      "max_price": {"prompt": 0.02, "completion": 0.12}
+      "max_price": {"prompt": 0.06, "completion": 0.36}
     },
     "deepseek/deepseek-v4.1-flash": {
       "family": "deepseek",
@@ -31,7 +31,7 @@
       "family": "qwen",
       "context_length": 1000000,
       "supports_tools": true,
-      "max_price": {"prompt": 0.03, "completion": 0.15}
+      "max_price": {"prompt": 0.07, "completion": 0.27}
     }
   }
 }
