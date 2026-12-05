@@ -1,0 +1,76 @@
+{
+  "schema": "architect.v12.martllm_smoke/v1",
+  "ran_at_utc": "2026-12-05T11:07:55+00:00",
+  "base_url": "https://api.martllm.com/v1",
+  "python": "3.14.4",
+  "max_tokens": 256,
+  "budget_usd": "0.25",
+  "total_cost_usd": "0.0001208",
+  "models": [
+    {
+      "model": "anthropic/claude-haiku-4.5",
+      "status": "ok",
+      "answered_by": "anthropic/claude-haiku-4.5",
+      "action": {
+        "action": "read"
+      },
+      "prompt_tokens": 46,
+      "completion_tokens": 14,
+      "cost_usd": "0.000082",
+      "billed_estimate": false,
+      "duration_s": 2.522
+    },
+    {
+      "model": "openai/gpt-4.1-mini",
+      "status": "ok",
+      "answered_by": "openai/gpt-4.1-mini",
+      "action": {
+        "action": "read"
+      },
+      "prompt_tokens": 49,
+      "completion_tokens": 7,
+      "cost_usd": "0.0000253",
+      "billed_estimate": false,
+      "duration_s": 1.035
+    },
+    {
+      "model": "google/gemini-3.1-flash-lite",
+      "status": "ok",
+      "answered_by": "google/gemini-3.1-flash-lite",
+      "action": {
+        "action": "read"
+      },
+      "prompt_tokens": 39,
+      "completion_tokens": 6,
+      "cost_usd": "0.0000015",
+      "billed_estimate": false,
+      "duration_s": 1.517
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "status": "ok",
+      "answered_by": "deepseek/deepseek-v4.1-flash",
+      "action": {
+        "action": "read"
+      },
+      "prompt_tokens": 60,
+      "completion_tokens": 156,
+      "cost_usd": "0.000006",
+      "billed_estimate": false,
+      "duration_s": 3.489
+    },
+    {
+      "model": "qwen/qwen3.7-flash",
+      "status": "ok",
+      "answered_by": "qwen/qwen3.7-flash",
+      "action": {
+        "action": "read"
+      },
+      "prompt_tokens": 54,
+      "completion_tokens": 137,
+      "cost_usd": "0.000006",
+      "billed_estimate": false,
+      "duration_s": 2.609
+    }
+  ]
+}
